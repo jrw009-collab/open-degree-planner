@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Degree Planner</title>
+<meta name="description" content="Independent student-built degree planner: see what you still need and how each class has been graded.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Open Degree Planner</h1>
+    <p>For any major, minor and college: see what you still need, and how each class has been graded in past terms. Higher grades don't always mean less work.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card setup">
+    <div class="step"><span class="num" aria-hidden="true">1</span><h2>Choose your major, minor and college</h2></div>
+    <div class="fields">
+      <label>Major
+        <select id="major"></select>
+      </label>
+      <label>Minor
+        <select id="minor"></select>
+      </label>
+      <label>College
+        <select id="college"></select>
+      </label>
+    </div>
+
+    <div class="step"><span class="num" aria-hidden="true">2</span><h2>Add the classes you've taken <span class="opt">optional</span></h2></div>
+    <p class="hint">Skip this to see every requirement. Add your history and the plan shows only what you still need.</p>
+    <details class="howto">
+      <summary>How to copy your Academic History from TSS</summary>
+      <ol class="steps">
+        <li>In TSS, open <b>Academic History</b> and pick <b>By Quarter</b>. Under External Work, pick <b>Detail</b> so each AP exam shows.</li>
+        <li>Press <b>Cmd+A</b> (Mac) or <b>Ctrl+A</b> (Windows) to select the whole page, then copy. On a phone, use a computer instead: phones don't copy the whole page well.</li>
+        <li>Paste it in the box below. It's read right away, and nothing you paste leaves this device.</li>
+      </ol>
+    </details>
+    <label for="paste" class="sr">Academic History text</label>
+    <textarea id="paste" rows="3" placeholder="Paste your whole TSS Academic History page here"></textarea>
+    <details class="pdf">
+      <summary>Have the old TritonLink PDF instead?</summary>
+      <div id="drop" class="drop" tabindex="0" role="button" aria-label="Upload Academic History PDF">
+        <input id="file" type="file" accept="application/pdf" hidden>
+        <strong>Upload a TritonLink Academic History PDF</strong>
+        <span>Drop it here or tap to choose. The file is read on this device and never uploaded.</span>
+        <span id="fileName" class="file-name"></span>
+      </div>
+    </details>
+    <label class="extra">Classes you're taking now or plan to take
+      <input id="extra" type="text" placeholder="e.g. POLI 12D, MMW 14" autocomplete="off">
+      <small>Separate them with commas. Academic History leaves out this quarter until grades post, so add those here.</small>
+    </label>
+
+    <div class="step"><span class="num" aria-hidden="true">3</span><h2>See your plan</h2></div>
+    <div class="paste-actions">
+      <button id="goBtn" type="button" class="primary">Show my plan</button>
+      <span id="pasteStatus" class="file-name" aria-live="polite"></span>
+    </div>
+    <p id="error" class="error" hidden></p>
+    <p class="saved-note">Your choices and classes are saved only in this browser, so they're here next time. <button id="clearBtn" type="button" class="link">Clear my data</button></p>
+  </section>
+
+
+  <section class="card sched" id="sched" hidden><!-- turned off for now; see SCHEDULE_ON in app.js -->
+    <h2>Plan next quarter</h2>
+    <p class="hint">In TSS, open the Schedule of Classes, search for a class, select the whole page (Cmd+A / Ctrl+A), copy it and paste it here.
+      The class gets marked as offered in the rankings below, the professors teaching it are highlighted, and its sections go on your weekly schedule.</p>
+    <label class="term">Quarter <input id="schedTerm" type="text" value="Winter 2027" size="14"></label>
+    <textarea id="schedPaste" rows="3" placeholder="Paste a class from the TSS Schedule of Classes"></textarea>
+    <div class="paste-actions">
+      <button id="schedPasteBtn" type="button">Add class</button>
+      <button id="schedClear" type="button" class="link">Clear all</button>
+      <span id="schedStatus" class="file-name"></span>
+    </div>
+    <details class="manual"><summary>Or add a class by hand</summary>
+      <div class="man-row">
+        <input id="manCode" placeholder="POLI 111B" size="10">
+        <select id="manType"><option value="LE">Lecture</option><option value="DI">Discussion</option><option value="LA">Lab</option><option value="SE">Seminar</option></select>
+        <input id="manDays" placeholder="TuTh" size="6">
+        <input id="manTime" placeholder="9:00am-10:20am" size="16">
+        <input id="manProf" placeholder="Instructor (optional)" size="18">
+        <button id="manAdd" type="button">Add</button>
+      </div>
+    </details>
+    <div id="schedBody"></div>
+  </section>
+
+  <section class="card find" id="find">
+    <h2>Find a class</h2>
+    <p class="hint">Look up any class or professor, even outside your major.</p>
+    <div class="find-box">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="findQ" type="search" placeholder="Search any class: POLI 111, poli111b, &quot;negotiation&quot;, or a professor's name" autocomplete="off" aria-label="Search classes">
+    </div>
+    <div id="findOut" aria-live="polite"></div>
+  </section>
+
+  <div id="results" hidden>
+    <div class="share-bar">
+      <button id="shareBtn" type="button" class="link">Copy a link to this plan</button>
+      <span id="shareMsg" aria-live="polite">Share your major, minor, college and planned classes. Your Academic History is never in the link.</span>
+    </div>
+    <section id="notices"></section>
+    <section id="summary" class="summary"></section>
+
+    <section class="card controls">
+      <label>Show professors who taught since
+        <select id="since">
+          <option value="2024">2024</option>
+          <option value="2022">2022</option>
+          <option value="2019" selected>2019</option>
+          <option value="2012">2012</option>
+          <option value="0">any year</option>
+        </select>
+      </label>
+      <label>Minimum students behind the average
+        <select id="minN">
+          <option value="0">no minimum</option>
+          <option value="20" selected>20</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </label>
+      <label title="A guess from the grade data: classes that ran in at least 2 of the last 3 terms of this season. Small sections and summer sessions aren't in the data, so check TSS."><input id="onlyUsual" type="checkbox"> Only classes that usually run <span id="usualLbl">next quarter</span></label>
+      <label id="onlyOfferedWrap" hidden><input id="onlyOffered" type="checkbox"> Only classes offered <span id="offTermLbl"></span></label>
+      <p class="hint">Classes are sorted by the average grade each professor has given, highest first, with professors who taught recently on top. A higher average doesn't mean less work. Tap any row for details and term-by-term grades.</p>
+      <p class="legend">Grade mix:
+        <span><i style="background:#1a7f4b"></i>A</span><span><i style="background:#00629b"></i>B</span><span><i style="background:#c69214"></i>C</span><span><i style="background:#d9822b"></i>D</span><span><i style="background:#b5452c"></i>F</span><span><i style="background:#9aa5b1"></i>W (withdrew)</span>
+      </p>
+    </section>
+
+    <h2>Major requirements <span id="majorName" class="sub"></span></h2>
+    <section id="majorReqs"></section>
+
+    <div id="minorBlock" hidden>
+      <h2>Minor requirements <span id="minorName" class="sub"></span></h2>
+      <section id="minorReqs"></section>
+    </div>
+
+    <h2>General education <span id="collegeName" class="sub"></span></h2>
+    <section id="geReqs"></section>
+
+    <h2>University requirements</h2>
+    <section id="univReqs"></section>
+
+    <h2>Classes read from your transcript</h2>
+    <section id="transcript" class="card"></section>
+
+    <footer class="foot">
+      <p><strong>About the grade data.</strong> Every grade on this page comes from one source: the official grade distributions the university Registrar released through a public-records request, Fall 2012 through Spring 2026 (fall, winter and spring; summer sessions are not included). Each row has the full A–F and W counts for one class, term and instructor. To protect individual students, any section with fewer than 10 letter-graded students is left out, so seminars, small classes and Pass/No Pass-only classes often show no data.</p>
+      <p><strong>This is a planning aid, not a degree audit.</strong> GE requirements were taken from each college's own first-year GE page (December 2026). Majors without a full checklist are matched by department only, and minors use the campus rule of seven courses with five upper-division. AP credit counts only where TSS maps an exam to a course here or the college's chart is loaded. Confirm your plan with your college and department advisors before you enroll.</p>
+    </footer>
+  </div>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p><b>Independent student project.</b> Not affiliated with, sponsored by or endorsed by UC San Diego or the University of California. School and system names appear only to describe where the data comes from.</p>
+    <p>Grade data comes from official grade distributions released under the California Public Records Act. Sections with fewer than 10 letter-graded students are left out to protect student privacy. Prerequisites list only the course codes from the 2026-27 General Catalog.</p>
+    <p>Average grades describe past classes. They don't measure workload, teaching quality or how a class will go for you. Requirement checks may have errors or be out of date: confirm with your advisor and the official degree audit before you enroll.</p>
+    <p>Anything you paste or upload stays in your browser. Nothing is sent to a server, and this site uses no analytics or tracking. "Clear my data" removes it from this device.</p>
+  </div>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
