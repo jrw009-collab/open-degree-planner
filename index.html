@@ -159,12 +159,22 @@
 </main>
 <footer class="site-foot">
   <div class="wrap">
-    <p><b>Independent student project.</b> Not affiliated with, sponsored by or endorsed by UC San Diego or the University of California. School and system names appear only to describe where the data comes from.</p>
-    <p>Grade data comes from official grade distributions released under the California Public Records Act. Sections with fewer than 10 letter-graded students are left out to protect student privacy. Prerequisites list only the course codes from the 2026-27 General Catalog.</p>
-    <p>Average grades describe past classes. They don't measure workload, teaching quality or how a class will go for you. Requirement checks may have errors or be out of date: confirm with your advisor and the official degree audit before you enroll.</p>
-    <p>Anything you paste or upload stays in your browser. Nothing is sent to a server, and this site uses no analytics or tracking. "Clear my data" removes it from this device.</p>
+    <p>Independent student project, not affiliated with UC San Diego. <button id="privacyBtn" type="button" class="link">Privacy policy</button></p>
   </div>
 </footer>
+<dialog id="privacy" class="privacy" aria-labelledby="privacyTitle">
+  <form method="dialog" class="privacy-close"><button aria-label="Close">✕</button></form>
+  <h2 id="privacyTitle">Privacy policy and data notes</h2>
+  <h3>Your information</h3>
+  <p>Anything you paste or upload stays in your browser. Nothing is sent to a server, and this site uses no analytics, cookies or tracking. Your choices and classes are saved only in this browser so they're there next time. "Clear my data" removes them from this device.</p>
+  <p>A share link holds only your major, minor, college and the classes you typed. It never includes your Academic History.</p>
+  <h3>Where the data comes from</h3>
+  <p>Grade data comes from official grade distributions released under the California Public Records Act. Sections with fewer than 10 letter-graded students are left out to protect student privacy. Prerequisites list only the course codes from the 2026-27 General Catalog.</p>
+  <h3>What it can't tell you</h3>
+  <p>Average grades describe past classes. They don't measure workload, teaching quality or how a class will go for you. Requirement checks may have errors or be out of date: confirm with your advisor and the official degree audit before you enroll.</p>
+  <h3>Not affiliated</h3>
+  <p>This is an independent student project. It is not affiliated with, sponsored by or endorsed by UC San Diego or the University of California. School and system names appear only to describe where the data comes from.</p>
+</dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

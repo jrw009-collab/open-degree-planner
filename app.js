@@ -1142,6 +1142,8 @@ async function init() {
   syncOffer();
   $('extra').oninput = render;
   $('clearBtn').onclick = clearMyData;
+  $('privacyBtn').onclick = () => $('privacy').showModal();
+  $('privacy').addEventListener('click', (e) => { if (e.target === $('privacy')) $('privacy').close(); }); // click outside closes
   const restored = restoreProgress();
   const shared = applyShareHash();
   if (restored) render();

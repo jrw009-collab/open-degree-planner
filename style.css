@@ -298,3 +298,13 @@ button.primary:focus-visible { outline: 2px solid var(--navy); outline-offset: 2
   .find-box input { font-size: 16px; } /* 16px stops iPhone zooming in on focus */
   select, input[type=text], textarea { font-size: 16px !important; }
 }
+
+/* ---- privacy policy dialog */
+dialog.privacy { max-width: 560px; width: calc(100% - 24px); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; color: var(--ink); box-shadow: 0 12px 40px rgba(0,0,0,.18); }
+dialog.privacy::backdrop { background: rgba(24,43,73,.45); }
+dialog.privacy h2 { margin: 0 0 8px; font-size: 19px; }
+dialog.privacy h3 { margin: 16px 0 4px; font-size: 14.5px; color: var(--navy); }
+dialog.privacy p { margin: 0 0 8px; font-size: 14px; line-height: 1.55; }
+.privacy-close { float: right; margin: -6px -8px 0 0; }
+.privacy-close button { background: none; border: 0; font-size: 18px; cursor: pointer; color: var(--muted); padding: 4px 8px; }
+.site-foot .link { font-size: inherit; }
