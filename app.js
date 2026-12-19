@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { enhanceAll, enhanceSelect } from './dropdown.js';
-import * as sched from './schedule.js';
+import { enhanceAll, enhanceSelect } from './dropdown.js?v=051772e5';
+import * as sched from './schedule.js?v=051772e5';
 
 // "Plan next quarter" (pasting TSS listings, weekly grid, confirmed-offered badges) is switched off for now
 // at jackson's request (2026-12-18). Set to true and un-hide #sched in index.html to bring it back.
@@ -574,7 +574,7 @@ function prereqTag(code) {
 }
 function prereqBlock(code) {
   const p = prereqInfo(code);
-  if (!p) return '<div class="prq"><span class="d-sub">Prerequisites</span><p class="prq-none">None listed in the 2026-27 catalog.</p></div>';
+  if (!p) return '<div class="prq"><span class="d-sub">Prerequisites <span class="prq-good">none listed</span></span></div>';
   const chips = p.groups.map((g) => {
     const state_ = !p.missing ? 'unk' : p.missing.includes(g) ? 'miss' : 'ok';
     return `<span class="prq-chip ${state_}">${state_ === 'ok' ? '✓ ' : state_ === 'miss' ? '! ' : ''}${esc(orList(g))}</span>`;
@@ -631,33 +631,31 @@ function detailsHTML(r) {
   const trendChip = trend ? `<span class="chip-t ${/higher/.test(trend) ? 'up' : /lower/.test(trend) ? 'down' : 'flat'}">${/higher/.test(trend) ? '▲' : /lower/.test(trend) ? '▼' : '●'} ${esc(trend)}</span>` : '';
   const usual = usualCount(r.code); const ofN = pastSameSeason().length;
   const seasonChip = `<span class="chip-t ${usual >= 2 ? 'up' : 'flat'}" title="A guess from ${esc(pastSameSeason().join(', '))}, not the real schedule">${usual >= 2 ? '✓ Usually' : usual ? 'Sometimes' : 'Rarely'} runs in ${SEASON_NAME[nextSeason()]} · ${usual} of ${ofN}</span>`;
-  const board = recentProfs.slice(0, 4).map((p, i) => `<li class="${p.p === r.p ? 'me' : ''}"><span class="b-rank">${i + 1}</span><span class="b-name">${esc(p.p)}</span><span class="b-bar"><i style="width:${gpaW(p.gpa)}%;background:${colorFor(p.gpa)}"></i></span><b>${p.gpa.toFixed(2)}</b></li>`).join('');
+  const board = recentProfs.slice(0, 3).map((p, i) => `<li class="${p.p === r.p ? 'me' : ''}"><span class="b-rank">${i + 1}</span><span class="b-name">${esc(p.p)}</span><span class="b-bar"><i style="width:${gpaW(p.gpa)}%;background:${colorFor(p.gpa)}"></i></span><b>${p.gpa.toFixed(2)}</b></li>`).join('');
+  const headline = rec.n ? rec : all;
+  const stat = (big, lbl) => `<span class="kv"><b>${big}</b><small>${lbl}</small></span>`;
   return `<div class="details">
-    <section class="d-card">
-      <header class="d-head"><div><span class="d-kicker">Professor</span><h5>${esc(r.p)} <span class="d-in">in ${esc(r.code)}</span></h5></div>${rmpLink(r.p, true)}</header>
-      <div class="chips">${trendChip}${rank >= 0 && recentProfs.length > 1 ? `<span class="chip-t rank">#${rank + 1} of ${recentProfs.length} by average since ${esc(since)}</span>` : ''}</div>
-      <div class="tiles">
-        ${rec.n ? gpaTile(`GPA since ${esc(since)}`, rec.gpa, `${rec.n.toLocaleString()} students`) : tile(`GPA since ${esc(since)}`, '–', 'not taught since then')}
-        ${gpaTile('GPA, all years', all.gpa, `${all.n.toLocaleString()} students`)}
-        ${tile('A range', pct(all.d[0], all.graded), 'of letter grades', ratio(all.d[0], all.graded), '#1a7f4b')}
-        ${tile('D or F', pct(all.d[3] + all.d[4], all.graded), 'of letter grades', ratio(all.d[3] + all.d[4], all.graded), '#b5452c')}
-        ${tile('Withdrew', pct(all.d[5], all.all), 'took a W', ratio(all.d[5], all.all), '#9aa5b1')}
-        ${tile('Class size', avgSize, 'letter-graded, typical')}
-      </div>
-      <div class="d-mix"><span>Grade mix, all terms</span>${mixBar(all.d, true)}</div>
-      <p class="d-foot">Taught ${r.h.length} term${r.h.length === 1 ? '' : 's'} (${esc(seasonsText(r.h.map((h) => h[0])))}) · last ${esc(termName(r.l))}</p>
-    </section>
-    <section class="d-card">
-      <header class="d-head"><div><span class="d-kicker">Class</span><h5>${esc(r.code)} <span class="d-in">all professors</span></h5></div></header>
-      <div class="chips">${seasonChip}${nextUp ? `<span class="chip-t up">Offered ${esc(offeredTerm())}: ${esc(nextUp)}</span>` : ''}</div>
-      <div class="tiles">
-        ${gpaTile('Class GPA', cls.gpa, `${cls.n.toLocaleString()} students`)}
-        ${tile('A / D-F / W', `${pct(cls.d[0], cls.graded)}`, `${pct(cls.d[3] + cls.d[4], cls.graded)} D or F · ${pct(cls.d[5], cls.all)} W`, ratio(cls.d[0], cls.graded), '#1a7f4b')}
-        ${tile(`Terms since ${esc(since)}`, termsRecent.size, termsRecent.size ? esc(seasonsText([...termsRecent])) : 'none in the last 3 years')}
-        ${tile('Last term with data', esc(lastClass || '–'), esc(seasonsText([...termsAll])), null, '', 'Terms with data, all years')}
+    <section class="d-card d-class">
+      <header class="d-head"><div><span class="d-kicker">Class</span><h5>${esc(r.code)}</h5></div>${seasonChip}</header>
+      <div class="tiles two">
+        ${gpaTile('Class avg GPA', cls.gpa, `${cls.n.toLocaleString()} students, all professors`)}
+        ${tile('Got an A', pct(cls.d[0], cls.graded), `${pct(cls.d[3] + cls.d[4], cls.graded)} D or F`, ratio(cls.d[0], cls.graded), '#1a7f4b')}
       </div>
       ${board ? `<div class="board"><span class="d-sub">Highest averages since ${esc(since)}</span><ol>${board}</ol></div>` : ''}
+      ${nextUp ? `<p class="d-foot">Offered ${esc(offeredTerm())}: ${esc(nextUp)}</p>` : ''}
       ${prereqBlock(r.code)}
+    </section>
+    <section class="d-card d-prof">
+      <header class="d-head"><div><span class="d-kicker">Professor</span><h5>${esc(r.p)}</h5></div></header>
+      <div class="kvs">
+        ${stat(`${headline.gpa.toFixed(2)} <i>${letterFor(headline.gpa)}</i>`, rec.n ? `avg since ${esc(since)}` : 'avg GPA')}
+        ${stat(pct(all.d[0], all.graded), 'got an A')}
+        ${stat(pct(all.d[3] + all.d[4], all.graded), 'D or F')}
+        ${stat(pct(all.d[5], all.all), 'withdrew')}
+      </div>
+      ${trendChip || (rank >= 0 && recentProfs.length > 1) ? `<div class="chips">${trendChip}${rank >= 0 && recentProfs.length > 1 ? `<span class="chip-t rank">#${rank + 1} of ${recentProfs.length} recent professors</span>` : ''}</div>` : ''}
+      <p class="d-foot">${r.h.length} term${r.h.length === 1 ? '' : 's'} taught · last ${esc(termName(r.l))} · about ${avgSize} students per class</p>
+      ${rmpLink(r.p, true)}
     </section>
   </div>`;
 }
@@ -1122,9 +1120,9 @@ function drawFind() {
 
 async function init() {
   const [reqs, grades, prereqs] = await Promise.all([
-    fetch('data/requirements.json').then((r) => r.json()),
-    fetch('data/grades.json').then((r) => r.json()),
-    fetch('data/prereqs.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+    fetch('data/requirements.json?v=051772e5').then((r) => r.json()),
+    fetch('data/grades.json?v=051772e5').then((r) => r.json()),
+    fetch('data/prereqs.json?v=051772e5').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
   ]);
   state.prereqs = prereqs;
   state.reqs = reqs;
