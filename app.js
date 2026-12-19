@@ -556,6 +556,16 @@ function prereqInfo(code) {
   return { groups: p.all, soft: !!p.soft, missing };
 }
 const orList = (g) => g.join(' or ');
+
+// Rate My Professors: a plain search link on their site (school 1079). Nothing is fetched from them; the
+// student's browser only goes there if they click. "Last, First Middle" -> "First Last" searches best.
+const RMP_SCHOOL = 1079;
+function rmpURL(name) {
+  const [last, rest = ''] = name.split(',').map((x) => x.trim());
+  const first = rest.split(/\s+/)[0] || '';
+  return `https://www.ratemyprofessors.com/search/professors/${RMP_SCHOOL}?q=${encodeURIComponent(`${first} ${last}`.trim())}`;
+}
+const rmpLink = (name) => `<a class="rmp" href="${esc(rmpURL(name))}" target="_blank" rel="noopener noreferrer" title="Search Rate My Professors for ${esc(name)} (opens their site in a new tab)">RMP ↗</a>`;
 function prereqTag(code) {
   const p = prereqInfo(code);
   if (!p || !p.missing || !p.missing.length) return '';
@@ -603,7 +613,7 @@ function detailsHTML(r) {
     ? (profs.filter((p) => teaches(r.code, p.p)).map((p) => p.p).join(', ') || 'a professor with no grade history here') : '';
   const li = (k, v) => `<li><span>${k}</span><b>${v}</b></li>`;
   return `<div class="details">
-    <div><h5>${esc(r.p)} in ${esc(r.code)}</h5><ul>
+    <div><h5>${esc(r.p)} in ${esc(r.code)} ${rmpLink(r.p)}</h5><ul>
       ${li('Taught', `${r.h.length} term${r.h.length === 1 ? '' : 's'} (${esc(seasonsText(r.h.map((h) => h[0])))})`)}
       ${li('Last taught', esc(termName(r.l)))}
       ${li(`GPA since ${esc(since)}`, rec.n ? `${rec.gpa.toFixed(2)} · ${rec.n} students${trend ? ` · ${trend}` : ''}` : 'not taught since then')}
@@ -642,7 +652,7 @@ function tableHTML(rows, limit) {
     return `${sep}
     <tr class="prow${teaches(r.code, r.p) ? ' hot' : ''}${rec ? ' recent' : ' stale'}" data-id="${id}" tabindex="0" title="Click for class and professor details">
       <td class="course"><b>${esc(r.code)}</b>${isOffered(r.code) ? `<em class="offered" title="Confirmed: you pasted it from the TSS Schedule of Classes">${esc(offeredTerm())}</em>` : usuallyOffered(r.code) ? `<em class="usual" title="A guess from past terms: this class ran in ${usualCount(r.code)} of ${esc(pastSameSeason().join(', '))}. Not the real schedule; check TSS.">${esc(usualLabel())}</em>` : ''}${prereqTag(r.code)}<span>${esc(state.titles[r.code] || '')}</span></td>
-      <td>${esc(r.p)}${teaches(r.code, r.p) ? `<em class="teaching">Teaching ${esc(offeredTerm())}</em>` : profSeason(r) ? `<em class="usual-prof" title="This professor taught it in ${esc(profSeason(r))}. A guess, not the real schedule.">taught ${esc(profSeason(r))}</em>` : ''}</td>
+      <td>${esc(r.p)} ${rmpLink(r.p)}${teaches(r.code, r.p) ? `<em class="teaching">Teaching ${esc(offeredTerm())}</em>` : profSeason(r) ? `<em class="usual-prof" title="This professor taught it in ${esc(profSeason(r))}. A guess, not the real schedule.">taught ${esc(profSeason(r))}</em>` : ''}</td>
       <td><span class="gpa">${r.g.toFixed(2)}<span class="letter">${letterFor(r.g)}</span><i><b style="width:${Math.max(4, Math.min(100, ((r.g - 1.5) / 2.5) * 100))}%;background:${colorFor(r.g)}"></b></i></span></td>
       <td>${mixBar(r.d)}<span class="anote">${aNote}</span></td>
       <td class="num">${r.n.toLocaleString()}</td>
@@ -672,10 +682,12 @@ function toggleHistory(tr) {
 }
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest('a')) return; // links (like Rate My Professors) open without toggling the row
   const tr = e.target.closest('tr.prow');
   if (tr) toggleHistory(tr);
 });
 document.addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('a')) return;
   const tr = e.target.closest && e.target.closest('tr.prow');
   if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleHistory(tr); }
 });
