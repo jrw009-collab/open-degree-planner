@@ -734,13 +734,20 @@ function renderReq(res, pool, container, major) {
   const done = res.need <= 0;
   const el = document.createElement('details');
   el.className = 'req';
-  el.open = ui.open ?? !done;
+  el.open = ui.open ?? false; // every section starts closed; the summary line shows where it stands
   el.addEventListener('toggle', () => (ui.open = el.open));
 
   const progress = res.info ? '' : res.isUnits ? `${res.have} of ${res.count} units` : `${res.have} of ${res.count} done`;
   const pill = res.info ? '<span class="pill info">Browse</span>' : done ? `<span class="pill done">${res.marked ? 'Marked done' : 'Complete'}</span>`
     : `<span class="pill need">${res.isUnits ? res.need + ' units to go' : res.need + ' to go'}</span>`;
-  el.innerHTML = `<summary><span class="title">${esc(req.name)}</span><span class="progress">${progress}</span>${pill}</summary><div class="body"></div>`;
+  const frac = res.info ? null : Math.min(1, res.count ? (res.marked ? 1 : res.have / res.count) : 0);
+  const gotNames = [...res.got.map((c) => c.code), ...res.ap];
+  const sub = res.info ? 'Browse classes and professors' : res.marked ? 'Marked done by you'
+    : gotNames.length ? `Counted: ${gotNames.slice(0, 4).join(', ')}${gotNames.length > 4 ? ` +${gotNames.length - 4} more` : ''}`
+      : done ? 'Satisfied' : 'Nothing counted yet';
+  const tone = res.info ? 'info' : done ? 'done' : res.have > 0 ? 'part' : 'none';
+  el.classList.add(`r-${tone}`);
+  el.innerHTML = `<summary><span class="r-main"><span class="title">${esc(req.name)}</span><span class="r-sub">${esc(sub)}</span>${frac == null ? '' : `<span class="meter r-meter"><i style="width:${Math.max(frac ? 3 : 0, frac * 100)}%"></i></span>`}</span><span class="progress">${progress}</span>${pill}</summary><div class="body"></div>`;
   const body = el.querySelector('.body');
 
   let html = req.note ? `<p class="note">${esc(req.note)}</p>` : '';

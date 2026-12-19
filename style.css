@@ -56,7 +56,6 @@ select:focus, input:focus, .drop:focus { outline: 2px solid var(--blue); outline
 .req > summary { list-style: none; cursor: pointer; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
 .req > summary::-webkit-details-marker { display: none; }
 .req > summary::after { content: "▾"; color: var(--muted); margin-left: 4px; }
-.req:not([open]) > summary::after { content: "▸"; }
 .req .title { font-weight: 650; font-size: 16px; flex: 1; }
 .req .progress { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .pill { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
@@ -370,4 +369,27 @@ a.rmp.big { font-size: 13.5px; padding: 7px 14px; margin: 2px 0 10px; }
 .board li:nth-child(2) .b-bar i { animation-delay: 160ms; } .board li:nth-child(3) .b-bar i { animation-delay: 240ms; } .board li:nth-child(4) .b-bar i { animation-delay: 320ms; }
 @media (prefers-reduced-motion: reduce) {
   .gpa i b, .bar i, .meter i, .b-bar i, .mix { animation: none !important; }
+}
+
+/* ---- requirement sections (start closed; the summary shows progress) */
+.req { transition: box-shadow .15s, border-color .15s; border-left: 4px solid #cfd8e2; }
+.req:hover { box-shadow: 0 2px 10px rgba(24,43,73,.08); }
+.req.r-done { border-left-color: var(--good); }
+.req.r-part { border-left-color: var(--blue); }
+.req.r-none { border-left-color: var(--gold); }
+.req.r-info { border-left-color: #9fb0c3; }
+.req > summary { align-items: center; }
+.r-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.req .title { flex: none; }
+.r-sub { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-done .r-sub { color: #145c38; }
+.r-meter { max-width: 260px; height: 5px; margin-top: 3px; }
+.r-meter i { background: var(--blue); }
+.r-done .r-meter i { background: var(--good); }
+.req > summary::after { transition: transform .2s; display: inline-block; }
+.req:not([open]) > summary::after { transform: rotate(-90deg); }
+@media (max-width: 640px) {
+  .req > summary { flex-wrap: wrap; padding: 12px 14px; gap: 6px 10px; }
+  .r-main { flex: 1 1 100%; }
+  .r-meter { max-width: none; }
 }
