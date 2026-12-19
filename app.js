@@ -565,12 +565,23 @@ function rmpURL(name) {
   const first = rest.split(/\s+/)[0] || '';
   return `https://www.ratemyprofessors.com/search/professors/${RMP_SCHOOL}?q=${encodeURIComponent(`${first} ${last}`.trim())}`;
 }
-const rmpLink = (name) => `<a class="rmp" href="${esc(rmpURL(name))}" target="_blank" rel="noopener noreferrer" title="Search Rate My Professors for ${esc(name)} (opens their site in a new tab)">RMP ↗</a>`;
+const rmpLink = (name, big) => `<a class="rmp${big ? ' big' : ''}" href="${esc(rmpURL(name))}" target="_blank" rel="noopener noreferrer" title="Search Rate My Professors for ${esc(name)} (opens their site in a new tab)"><span aria-hidden="true">★</span> ${big ? 'Read reviews on Rate My Professors' : 'Reviews'} ↗</a>`;
 function prereqTag(code) {
   const p = prereqInfo(code);
   if (!p || !p.missing || !p.missing.length) return '';
   const tip = `${p.soft ? 'May need' : 'Needs'} ${p.missing.map(orList).join(', and ')} first. ${p.missing.length === 1 ? 'That isn\'t' : 'Those aren\'t'} in your record or your classes added above. ${p.soft ? 'The catalog wording leaves room (an equivalent class, an AP score, or instructor consent may count). ' : ''}Check the catalog before enrolling.`;
   return `<em class="prereq" title="${esc(tip)}">${p.soft ? 'check prereqs' : 'missing prereq'}</em>`;
+}
+function prereqBlock(code) {
+  const p = prereqInfo(code);
+  if (!p) return '<div class="prq"><span class="d-sub">Prerequisites</span><p class="prq-none">None listed in the 2026-27 catalog.</p></div>';
+  const chips = p.groups.map((g) => {
+    const state_ = !p.missing ? 'unk' : p.missing.includes(g) ? 'miss' : 'ok';
+    return `<span class="prq-chip ${state_}">${state_ === 'ok' ? '✓ ' : state_ === 'miss' ? '! ' : ''}${esc(orList(g))}</span>`;
+  }).join('<span class="prq-and">and</span>');
+  const note = p.soft ? '<p class="prq-note">Catalog wording is loose: an equivalent class, AP score or instructor consent may also count.</p>' : '';
+  const head = p.missing && p.missing.length ? `<span class="prq-warn">missing ${p.missing.length}</span>` : p.missing ? '<span class="prq-good">all met</span>' : '';
+  return `<div class="prq"><span class="d-sub">Prerequisites ${head}</span><div class="prq-row">${chips}</div>${note}</div>`;
 }
 function prereqLine(code) {
   const p = prereqInfo(code);
@@ -611,37 +622,50 @@ function detailsHTML(r) {
   const rank = recentProfs.findIndex((p) => p.p === r.p);
   const nextUp = hasOfferings() && isOffered(r.code)
     ? (profs.filter((p) => teaches(r.code, p.p)).map((p) => p.p).join(', ') || 'a professor with no grade history here') : '';
-  const li = (k, v) => `<li><span>${k}</span><b>${v}</b></li>`;
+  const ratio = (a, b) => (b ? a / b : 0);
+  const gpaW = (g) => Math.max(4, Math.min(100, ((g - 1.5) / 2.5) * 100));
+  const tile = (lbl, big, sub = '', meter = null, color = 'var(--blue)', tip = '') => `<div class="tile"${tip ? ` title="${esc(tip)}"` : ''}>
+      <span class="t-lbl">${lbl}</span><b class="t-big">${big}</b>${sub ? `<span class="t-sub">${sub}</span>` : ''}
+      ${meter == null ? '' : `<span class="meter"><i style="width:${Math.max(2, Math.min(100, meter * 100))}%;background:${color}"></i></span>`}</div>`;
+  const gpaTile = (lbl, g, sub, tip) => tile(lbl, `${g.toFixed(2)} <small>${letterFor(g)}</small>`, sub, gpaW(g) / 100, colorFor(g), tip);
+  const trendChip = trend ? `<span class="chip-t ${/higher/.test(trend) ? 'up' : /lower/.test(trend) ? 'down' : 'flat'}">${/higher/.test(trend) ? '▲' : /lower/.test(trend) ? '▼' : '●'} ${esc(trend)}</span>` : '';
+  const usual = usualCount(r.code); const ofN = pastSameSeason().length;
+  const seasonChip = `<span class="chip-t ${usual >= 2 ? 'up' : 'flat'}" title="A guess from ${esc(pastSameSeason().join(', '))}, not the real schedule">${usual >= 2 ? '✓ Usually' : usual ? 'Sometimes' : 'Rarely'} runs in ${SEASON_NAME[nextSeason()]} · ${usual} of ${ofN}</span>`;
+  const board = recentProfs.slice(0, 4).map((p, i) => `<li class="${p.p === r.p ? 'me' : ''}"><span class="b-rank">${i + 1}</span><span class="b-name">${esc(p.p)}</span><span class="b-bar"><i style="width:${gpaW(p.gpa)}%;background:${colorFor(p.gpa)}"></i></span><b>${p.gpa.toFixed(2)}</b></li>`).join('');
   return `<div class="details">
-    <div><h5>${esc(r.p)} in ${esc(r.code)} ${rmpLink(r.p)}</h5><ul>
-      ${li('Taught', `${r.h.length} term${r.h.length === 1 ? '' : 's'} (${esc(seasonsText(r.h.map((h) => h[0])))})`)}
-      ${li('Last taught', esc(termName(r.l)))}
-      ${li(`GPA since ${esc(since)}`, rec.n ? `${rec.gpa.toFixed(2)} · ${rec.n} students${trend ? ` · ${trend}` : ''}` : 'not taught since then')}
-      ${li('GPA all years', `${all.gpa.toFixed(2)} · ${all.n} students`)}
-      ${li('A range', pct(all.d[0], all.graded))}
-      ${li('D or F', pct(all.d[3] + all.d[4], all.graded))}
-      ${li('Withdrew (W)', pct(all.d[5], all.all))}
-      ${li('Typical class size', `${avgSize} letter-graded`)}
-      ${rank >= 0 && recentProfs.length > 1 ? li(`Rank since ${esc(since)}`, `#${rank + 1} highest average of ${recentProfs.length} professors`) : ''}
-    </ul></div>
-    <div><h5>${esc(r.code)}, all professors</h5><ul>
-      ${li(`Terms with data since ${esc(since)}`, termsRecent.size ? `${termsRecent.size} term${termsRecent.size === 1 ? '' : 's'} (${esc(seasonsText([...termsRecent]))})` : 'not in the last 3 years')}
-      ${li('Terms with data, all years', esc(seasonsText([...termsAll])))}
-      ${li('Last term with data', esc(termName(lastClass)))}
-      ${li('Class GPA', `${cls.gpa.toFixed(2)} · ${cls.n.toLocaleString()} students`)}
-      ${li('A range / D or F / W', `${pct(cls.d[0], cls.graded)} / ${pct(cls.d[3] + cls.d[4], cls.graded)} / ${pct(cls.d[5], cls.all)}`)}
-      ${recentProfs.length ? li(`Highest averages since ${esc(since)}`, recentProfs.slice(0, 3).map((p) => `${esc(p.p)} ${p.gpa.toFixed(2)}`).join('; ')) : ''}
-      ${li(`Ran in recent ${SEASON_NAME[nextSeason()]}s`, `${usualCount(r.code)} of ${pastSameSeason().length} (${esc(pastSameSeason().join(', '))}) · a guess, not the schedule`)}
-      ${nextUp ? li(`${esc(offeredTerm())}`, `offered, taught by ${esc(nextUp)}`) : ''}
-      ${li(...prereqLine(r.code))}
-    </ul></div>
+    <section class="d-card">
+      <header class="d-head"><div><span class="d-kicker">Professor</span><h5>${esc(r.p)} <span class="d-in">in ${esc(r.code)}</span></h5></div>${rmpLink(r.p, true)}</header>
+      <div class="chips">${trendChip}${rank >= 0 && recentProfs.length > 1 ? `<span class="chip-t rank">#${rank + 1} of ${recentProfs.length} by average since ${esc(since)}</span>` : ''}</div>
+      <div class="tiles">
+        ${rec.n ? gpaTile(`GPA since ${esc(since)}`, rec.gpa, `${rec.n.toLocaleString()} students`) : tile(`GPA since ${esc(since)}`, '–', 'not taught since then')}
+        ${gpaTile('GPA, all years', all.gpa, `${all.n.toLocaleString()} students`)}
+        ${tile('A range', pct(all.d[0], all.graded), 'of letter grades', ratio(all.d[0], all.graded), '#1a7f4b')}
+        ${tile('D or F', pct(all.d[3] + all.d[4], all.graded), 'of letter grades', ratio(all.d[3] + all.d[4], all.graded), '#b5452c')}
+        ${tile('Withdrew', pct(all.d[5], all.all), 'took a W', ratio(all.d[5], all.all), '#9aa5b1')}
+        ${tile('Class size', avgSize, 'letter-graded, typical')}
+      </div>
+      <div class="d-mix"><span>Grade mix, all terms</span>${mixBar(all.d, true)}</div>
+      <p class="d-foot">Taught ${r.h.length} term${r.h.length === 1 ? '' : 's'} (${esc(seasonsText(r.h.map((h) => h[0])))}) · last ${esc(termName(r.l))}</p>
+    </section>
+    <section class="d-card">
+      <header class="d-head"><div><span class="d-kicker">Class</span><h5>${esc(r.code)} <span class="d-in">all professors</span></h5></div></header>
+      <div class="chips">${seasonChip}${nextUp ? `<span class="chip-t up">Offered ${esc(offeredTerm())}: ${esc(nextUp)}</span>` : ''}</div>
+      <div class="tiles">
+        ${gpaTile('Class GPA', cls.gpa, `${cls.n.toLocaleString()} students`)}
+        ${tile('A / D-F / W', `${pct(cls.d[0], cls.graded)}`, `${pct(cls.d[3] + cls.d[4], cls.graded)} D or F · ${pct(cls.d[5], cls.all)} W`, ratio(cls.d[0], cls.graded), '#1a7f4b')}
+        ${tile(`Terms since ${esc(since)}`, termsRecent.size, termsRecent.size ? esc(seasonsText([...termsRecent])) : 'none in the last 3 years')}
+        ${tile('Last term with data', esc(lastClass || '–'), esc(seasonsText([...termsAll])), null, '', 'Terms with data, all years')}
+      </div>
+      ${board ? `<div class="board"><span class="d-sub">Highest averages since ${esc(since)}</span><ol>${board}</ol></div>` : ''}
+      ${prereqBlock(r.code)}
+    </section>
   </div>`;
 }
 
 function tableHTML(rows, limit) {
   if (!rows.length) return '<p class="empty">No professors match the current filters. Try an earlier year or a lower minimum.</p>';
   let lastRecent = null;
-  const body = rows.slice(0, limit).map((r) => {
+  const body = rows.slice(0, limit).map((r, i) => {
     const id = ++rowSeq;
     const rec = isRecent(r);
     const sep = lastRecent === true && !rec
@@ -650,7 +674,7 @@ function tableHTML(rows, limit) {
     rowStore.set(id, r);
     const aNote = r.d ? `${r.a}% A` : '';
     return `${sep}
-    <tr class="prow${teaches(r.code, r.p) ? ' hot' : ''}${rec ? ' recent' : ' stale'}" data-id="${id}" tabindex="0" title="Click for class and professor details">
+    <tr class="prow${teaches(r.code, r.p) ? ' hot' : ''}${rec ? ' recent' : ' stale'}" style="--i:${Math.min(i, 12)}" data-id="${id}" tabindex="0" title="Click for class and professor details">
       <td class="course"><b>${esc(r.code)}</b>${isOffered(r.code) ? `<em class="offered" title="Confirmed: you pasted it from the TSS Schedule of Classes">${esc(offeredTerm())}</em>` : usuallyOffered(r.code) ? `<em class="usual" title="A guess from past terms: this class ran in ${usualCount(r.code)} of ${esc(pastSameSeason().join(', '))}. Not the real schedule; check TSS.">${esc(usualLabel())}</em>` : ''}${prereqTag(r.code)}<span>${esc(state.titles[r.code] || '')}</span></td>
       <td>${esc(r.p)} ${rmpLink(r.p)}${teaches(r.code, r.p) ? `<em class="teaching">Teaching ${esc(offeredTerm())}</em>` : profSeason(r) ? `<em class="usual-prof" title="This professor taught it in ${esc(profSeason(r))}. A guess, not the real schedule.">taught ${esc(profSeason(r))}</em>` : ''}</td>
       <td><span class="gpa">${r.g.toFixed(2)}<span class="letter">${letterFor(r.g)}</span><i><b style="width:${Math.max(4, Math.min(100, ((r.g - 1.5) / 2.5) * 100))}%;background:${colorFor(r.g)}"></b></i></span></td>
