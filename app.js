@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { enhanceAll, enhanceSelect } from './dropdown.js?v=feccbcf5';
-import * as sched from './schedule.js?v=feccbcf5';
+import { enhanceAll, enhanceSelect } from './dropdown.js?v=973a04bf';
+import * as sched from './schedule.js?v=973a04bf';
 
 // "Plan next quarter" (pasting TSS listings, weekly grid, confirmed-offered badges) is switched off for now
 // at jackson's request (2026-12-18). Set to true and un-hide #sched in index.html to bring it back.
@@ -1265,9 +1265,9 @@ function initAvoid() {
 
 async function init() {
   const [reqs, grades, prereqs] = await Promise.all([
-    fetch('data/requirements.json?v=feccbcf5').then((r) => r.json()),
-    fetch('data/grades.json?v=feccbcf5').then((r) => r.json()),
-    fetch('data/prereqs.json?v=feccbcf5').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+    fetch('data/requirements.json?v=973a04bf').then((r) => r.json()),
+    fetch('data/grades.json?v=973a04bf').then((r) => r.json()),
+    fetch('data/prereqs.json?v=973a04bf').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
   ]);
   state.prereqs = prereqs;
   state.reqs = reqs;
