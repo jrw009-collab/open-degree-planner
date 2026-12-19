@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { enhanceAll, enhanceSelect } from './dropdown.js?v=051772e5';
-import * as sched from './schedule.js?v=051772e5';
+import { enhanceAll, enhanceSelect } from './dropdown.js?v=feccbcf5';
+import * as sched from './schedule.js?v=feccbcf5';
 
 // "Plan next quarter" (pasting TSS listings, weekly grid, confirmed-offered badges) is switched off for now
 // at jackson's request (2026-12-18). Set to true and un-hide #sched in index.html to bring it back.
@@ -16,6 +16,19 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 const state = { reqs: null, grades: {}, titles: {}, transcript: null, ui: {}, prereqs: {}, have: null };
 const marks = JSON.parse(localStorage.getItem('planner.marks') || '{}');
+
+// ---- professors to avoid: a private list kept only in this browser. Never sent anywhere, never in a share link.
+const AVOID_KEY = 'planner.avoid';
+const avoid = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(AVOID_KEY) || '{}');
+    return { names: new Set(Array.isArray(v.names) ? v.names.filter((x) => typeof x === 'string') : []), hide: !!v.hide };
+  } catch (e) { return { names: new Set(), hide: false }; }
+})();
+const isAvoided = (name) => avoid.names.has(name);
+function saveAvoid() {
+  try { localStorage.setItem(AVOID_KEY, JSON.stringify({ v: 1, names: [...avoid.names], hide: avoid.hide })); } catch (e) { /* storage blocked */ }
+}
 
 // ------------------------------------------------------------ transcript
 
@@ -502,11 +515,17 @@ function gradeRows(codes) {
     else without.push(code);
   }
   // professors who taught the class in the last 3 years come first; GPA ranks within each group
-  const byRecent = (a, b) => isRecent(b) - isRecent(a) || b.g - a.g || b.n - a.n;
+  // professors on your avoid list go to the bottom (or are hidden if you chose that)
+  const byRecent = (a, b) => isAvoided(a.p) - isAvoided(b.p) || isRecent(b) - isRecent(a) || b.g - a.g || b.n - a.n;
   rows.sort(byRecent);
   older.sort(byRecent);
   without.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  return { rows, older, without };
+  let hidden = 0;
+  if (avoid.hide && avoid.names.size) {
+    const keep = (r) => !isAvoided(r.p) || (hidden++, false);
+    return { rows: rows.filter(keep), older: older.filter(keep), without, hidden };
+  }
+  return { rows, older, without, hidden };
 }
 
 const MIX = [
@@ -631,7 +650,7 @@ function detailsHTML(r) {
   const trendChip = trend ? `<span class="chip-t ${/higher/.test(trend) ? 'up' : /lower/.test(trend) ? 'down' : 'flat'}">${/higher/.test(trend) ? '▲' : /lower/.test(trend) ? '▼' : '●'} ${esc(trend)}</span>` : '';
   const usual = usualCount(r.code); const ofN = pastSameSeason().length;
   const seasonChip = `<span class="chip-t ${usual >= 2 ? 'up' : 'flat'}" title="A guess from ${esc(pastSameSeason().join(', '))}, not the real schedule">${usual >= 2 ? '✓ Usually' : usual ? 'Sometimes' : 'Rarely'} runs in ${SEASON_NAME[nextSeason()]} · ${usual} of ${ofN}</span>`;
-  const board = recentProfs.slice(0, 3).map((p, i) => `<li class="${p.p === r.p ? 'me' : ''}"><span class="b-rank">${i + 1}</span><span class="b-name">${esc(p.p)}</span><span class="b-bar"><i style="width:${gpaW(p.gpa)}%;background:${colorFor(p.gpa)}"></i></span><b>${p.gpa.toFixed(2)}</b></li>`).join('');
+  const board = recentProfs.slice(0, 3).map((p, i) => `<li class="${p.p === r.p ? 'me' : ''}"><span class="b-rank">${i + 1}</span><span class="b-name">${esc(p.p)}${isAvoided(p.p) ? ' <em class="avoid-tag" title="On your avoid list" aria-label="on your avoid list">⊘</em>' : ''}</span><span class="b-bar"><i style="width:${gpaW(p.gpa)}%;background:${colorFor(p.gpa)}"></i></span><b>${p.gpa.toFixed(2)}</b></li>`).join('');
   const headline = rec.n ? rec : all;
   const stat = (big, lbl) => `<span class="kv"><b>${big}</b><small>${lbl}</small></span>`;
   return `<div class="details">
@@ -656,6 +675,7 @@ function detailsHTML(r) {
       ${trendChip || (rank >= 0 && recentProfs.length > 1) ? `<div class="chips">${trendChip}${rank >= 0 && recentProfs.length > 1 ? `<span class="chip-t rank">#${rank + 1} of ${recentProfs.length} recent professors</span>` : ''}</div>` : ''}
       <p class="d-foot">${r.h.length} term${r.h.length === 1 ? '' : 's'} taught · last ${esc(termName(r.l))} · about ${avgSize} students per class</p>
       ${rmpLink(r.p, true)}
+      <button type="button" class="link avoid-toggle" data-avoid="${esc(r.p)}">${isAvoided(r.p) ? 'Take off my avoid list' : 'Add to my avoid list'}</button>
     </section>
   </div>`;
 }
@@ -663,18 +683,26 @@ function detailsHTML(r) {
 function tableHTML(rows, limit) {
   if (!rows.length) return '<p class="empty">No professors match the current filters. Try an earlier year or a lower minimum.</p>';
   let lastRecent = null;
+  let inAvoid = false;
   const body = rows.slice(0, limit).map((r, i) => {
     const id = ++rowSeq;
     const rec = isRecent(r);
-    const sep = lastRecent === true && !rec
-      ? `<tr class="tier"><td colspan="7">Last taught before ${esc(recentLabel())}: may not be teaching this class anymore</td></tr>` : '';
+    const av = isAvoided(r.p);
+    let sep = '';
+    if (av && !inAvoid) {
+      sep = '<tr class="tier avoid-tier"><td colspan="7">Professors on your avoid list</td></tr>';
+      inAvoid = true;
+    } else if (!av && lastRecent === true && !rec) {
+      sep = `<tr class="tier"><td colspan="7">Last taught before ${esc(recentLabel())}: may not be teaching this class anymore</td></tr>`;
+    }
+    inAvoid = av;
     lastRecent = rec;
     rowStore.set(id, r);
     const aNote = r.d ? `${r.a}% A` : '';
     return `${sep}
-    <tr class="prow${teaches(r.code, r.p) ? ' hot' : ''}${rec ? ' recent' : ' stale'}" style="--i:${Math.min(i, 12)}" data-id="${id}" tabindex="0" title="Click for class and professor details">
+    <tr class="prow${teaches(r.code, r.p) ? ' hot' : ''}${rec ? ' recent' : ' stale'}${av ? ' avoided' : ''}" style="--i:${Math.min(i, 12)}" data-id="${id}" tabindex="0" title="Click for class and professor details">
       <td class="course"><b>${esc(r.code)}</b>${isOffered(r.code) ? `<em class="offered" title="Confirmed: you pasted it from the TSS Schedule of Classes">${esc(offeredTerm())}</em>` : usuallyOffered(r.code) ? `<em class="usual" title="A guess from past terms: this class ran in ${usualCount(r.code)} of ${esc(pastSameSeason().join(', '))}. Not the real schedule; check TSS.">${esc(usualLabel())}</em>` : ''}${prereqTag(r.code)}<span>${esc(state.titles[r.code] || '')}</span></td>
-      <td>${esc(r.p)} ${rmpLink(r.p)}${teaches(r.code, r.p) ? `<em class="teaching">Teaching ${esc(offeredTerm())}</em>` : profSeason(r) ? `<em class="usual-prof" title="This professor taught it in ${esc(profSeason(r))}. A guess, not the real schedule.">taught ${esc(profSeason(r))}</em>` : ''}</td>
+      <td>${esc(r.p)} ${av ? '<em class="avoid-tag" title="On your private avoid list">Avoiding</em> ' : ''}${rmpLink(r.p)}${teaches(r.code, r.p) ? `<em class="teaching">Teaching ${esc(offeredTerm())}</em>` : profSeason(r) ? `<em class="usual-prof" title="This professor taught it in ${esc(profSeason(r))}. A guess, not the real schedule.">taught ${esc(profSeason(r))}</em>` : ''}</td>
       <td><span class="gpa">${r.g.toFixed(2)}<span class="letter">${letterFor(r.g)}</span><i><b style="width:${Math.max(4, Math.min(100, ((r.g - 1.5) / 2.5) * 100))}%;background:${colorFor(r.g)}"></b></i></span></td>
       <td>${mixBar(r.d)}<span class="anote">${aNote}</span></td>
       <td class="num">${r.n.toLocaleString()}</td>
@@ -819,7 +847,7 @@ function renderReq(res, pool, container, major) {
       const q = ui.q.trim().toLowerCase();
       let out = '';
       const section = (list) => {
-        let { rows, older, without } = gradeRows(list);
+        let { rows, older, without, hidden } = gradeRows(list);
         if (q) {
           const hit = (r) => `${r.code} ${state.titles[r.code] || ''} ${r.p}`.toLowerCase().includes(q);
           rows = rows.filter(hit);
@@ -830,6 +858,7 @@ function renderReq(res, pool, container, major) {
         let h = tableHTML(rows, limit);
         if (rows.length > limit) h += `<div class="actions"><button class="link" data-more>Show all ${rows.length} class and professor pairs</button></div>`;
         else if (ui.all && rows.length > 10) h += `<div class="actions"><button class="link" data-more>Show top 10 only</button></div>`;
+        if (hidden) h += `<p class="nodata avoid-note">Hiding ${hidden} row${hidden === 1 ? '' : 's'} for professors on your avoid list.</p>`;
         if (older.length) {
           const nOld = new Set(older.map((r) => r.code)).size;
           h += `<p class="nodata">${nOld} more class${nOld === 1 ? '' : 'es'} only ${nOld === 1 ? 'has' : 'have'} grade data from before ${$('since').value || 'the chosen year'}. `
@@ -1012,6 +1041,10 @@ function restoreProgress() {
 function clearMyData() {
   for (const k of Object.keys(localStorage)) if (k.startsWith('planner.')) localStorage.removeItem(k);
   for (const k of Object.keys(marks)) delete marks[k];
+  avoid.names.clear();
+  avoid.hide = false;
+  drawAvoid();
+  drawFind();
   state.transcript = null;
   state.have = null;
   state.ui = {};
@@ -1108,7 +1141,7 @@ function drawFind() {
     let list = (state.grades[code] || []).map((r) => ({ code, ...r }));
     // a search by professor name shows only that professor's rows
     if (list.some(profHit) && !list.every(profHit) && !squash(code).startsWith(squash(q).slice(0, 3))) list = list.filter(profHit);
-    rows.push(...list.sort((a, b) => isRecent(b) - isRecent(a) || b.g - a.g));
+    rows.push(...list.sort((a, b) => isAvoided(a.p) - isAvoided(b.p) || isRecent(b) - isRecent(a) || b.g - a.g));
   }
   const more = codes.length > shownCodes.length;
   out.innerHTML = `<p class="find-sum">${codes.length} class${codes.length === 1 ? '' : 'es'} match. Professors who taught since ${esc(recentLabel())} come first; click a row for details.</p>`
@@ -1118,17 +1151,130 @@ function drawFind() {
   if (b) b.onclick = () => { findUi.all = !findUi.all; drawFind(); };
 }
 
+// ------------------------------------------------------------ professors to avoid (private, this browser only)
+let profIndex = [];
+function buildProfIndex() {
+  const by = new Map();
+  for (const [code, list] of Object.entries(state.grades)) {
+    for (const r of list) {
+      let e = by.get(r.p);
+      if (!e) { e = { p: r.p, key: r.p.toLowerCase().replace(/[^a-z ]/g, ' '), codes: [], last: 0 }; by.set(r.p, e); }
+      e.codes.push(code);
+      e.last = Math.max(e.last, termKey(r.l));
+    }
+  }
+  profIndex = [...by.values()];
+}
+function findProfs(q) {
+  const words = q.toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const starts = (e) => e.key.split(/\s+/).some((w) => w.startsWith(words[0]));
+  return profIndex.filter((e) => words.every((w) => e.key.split(/\s+/).some((x) => x.startsWith(w))))
+    .sort((a, b) => starts(b) - starts(a) || b.last - a.last || a.p.localeCompare(b.p))
+    .slice(0, 8);
+}
+const avoidUi = { sug: [], active: -1 };
+function refreshAfterAvoid() {
+  drawAvoid();
+  drawFind();
+  if (state.transcript && !$('results').hidden) render();
+}
+function addAvoid(name) {
+  if (!name || isAvoided(name)) { $('avoidMsg').textContent = name ? `${name} is already on your list.` : ''; return; }
+  avoid.names.add(name);
+  saveAvoid();
+  $('avoidQ').value = '';
+  closeAvoidSug();
+  $('avoidMsg').textContent = `Added ${name}. Saved in this browser only.`;
+  refreshAfterAvoid();
+}
+function removeAvoid(name) {
+  avoid.names.delete(name);
+  saveAvoid();
+  $('avoidMsg').textContent = `Removed ${name}.`;
+  refreshAfterAvoid();
+}
+function closeAvoidSug() {
+  avoidUi.sug = []; avoidUi.active = -1;
+  $('avoidSug').hidden = true; $('avoidSug').innerHTML = '';
+  $('avoidQ').setAttribute('aria-expanded', 'false');
+  $('avoidQ').removeAttribute('aria-activedescendant');
+}
+function drawAvoidSug() {
+  const q = $('avoidQ').value.trim();
+  if (q.length < 2) { closeAvoidSug(); return; }
+  avoidUi.sug = findProfs(q);
+  if (avoidUi.active >= avoidUi.sug.length) avoidUi.active = avoidUi.sug.length - 1;
+  const box = $('avoidSug');
+  box.innerHTML = avoidUi.sug.length ? avoidUi.sug.map((e, i) => {
+    const codes = [...new Set(e.codes)];
+    return `<li id="avoidOpt${i}" role="option" data-i="${i}" aria-selected="${i === avoidUi.active}" class="${i === avoidUi.active ? 'on' : ''}${isAvoided(e.p) ? ' already' : ''}">`
+      + `<b>${esc(e.p)}</b><small>${esc(codes.slice(0, 3).join(', '))}${codes.length > 3 ? ` +${codes.length - 3} more` : ''} · last ${esc(termName(e.last ? labelOf(e.last) : ''))}${isAvoided(e.p) ? ' · already on your list' : ''}</small></li>`;
+  }).join('') : '<li class="none" role="option" aria-disabled="true">No professor by that name in the grade data</li>';
+  box.hidden = false;
+  $('avoidQ').setAttribute('aria-expanded', 'true');
+  if (avoidUi.active >= 0) $('avoidQ').setAttribute('aria-activedescendant', `avoidOpt${avoidUi.active}`);
+  else $('avoidQ').removeAttribute('aria-activedescendant');
+}
+const labelOf = (k) => `${{ 1: 'WI', 2: 'SP', 3: 'S1', 4: 'FA' }[k % 10] || 'FA'}${String(Math.floor(k / 10) % 100).padStart(2, '0')}`;
+function submitAvoid() {
+  const q = $('avoidQ').value.trim();
+  if (!q) { $('avoidMsg').textContent = 'Type a professor\'s name first.'; return; }
+  const list = avoidUi.sug.length ? avoidUi.sug : findProfs(q);
+  const pick = avoidUi.active >= 0 ? list[avoidUi.active] : list.length === 1 ? list[0]
+    : list.find((e) => e.p.toLowerCase() === q.toLowerCase());
+  if (pick) addAvoid(pick.p);
+  else $('avoidMsg').textContent = list.length ? 'More than one professor matches. Pick one from the list.' : 'No professor by that name in the grade data. Check the spelling.';
+}
+function drawAvoid() {
+  const names = [...avoid.names].sort((a, b) => a.localeCompare(b));
+  $('avoidList').innerHTML = names.length
+    ? names.map((n) => `<li><span>${esc(n)}</span><button type="button" data-unavoid="${esc(n)}" aria-label="Remove ${esc(n)} from your avoid list" title="Remove">✕</button></li>`).join('')
+    : '<li class="none">No one on your list yet.</li>';
+  $('avoidHide').checked = avoid.hide;
+  $('avoidHide').parentElement.hidden = !names.length;
+}
+function initAvoid() {
+  buildProfIndex();
+  const q = $('avoidQ');
+  q.addEventListener('input', () => { avoidUi.active = -1; $('avoidMsg').textContent = ''; drawAvoidSug(); });
+  q.addEventListener('keydown', (e) => {
+    const n = avoidUi.sug.length;
+    if (e.key === 'ArrowDown' && n) { e.preventDefault(); avoidUi.active = (avoidUi.active + 1) % n; drawAvoidSug(); }
+    else if (e.key === 'ArrowUp' && n) { e.preventDefault(); avoidUi.active = (avoidUi.active - 1 + n) % n; drawAvoidSug(); }
+    else if (e.key === 'Enter') { e.preventDefault(); submitAvoid(); }
+    else if (e.key === 'Escape') closeAvoidSug();
+  });
+  q.addEventListener('blur', () => setTimeout(closeAvoidSug, 150));
+  $('avoidSug').addEventListener('mousedown', (e) => e.preventDefault()); // keep focus so the tap registers
+  $('avoidSug').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-i]');
+    if (li) addAvoid(avoidUi.sug[+li.dataset.i].p);
+  });
+  $('avoidAdd').onclick = submitAvoid;
+  $('avoidList').addEventListener('click', (e) => { const b = e.target.closest('[data-unavoid]'); if (b) removeAvoid(b.dataset.unavoid); });
+  $('avoidHide').onchange = () => { avoid.hide = $('avoidHide').checked; saveAvoid(); refreshAfterAvoid(); };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-avoid]');
+    if (!b) return;
+    const name = b.dataset.avoid;
+    if (isAvoided(name)) removeAvoid(name); else addAvoid(name);
+  });
+  drawAvoid();
+}
+
 async function init() {
   const [reqs, grades, prereqs] = await Promise.all([
-    fetch('data/requirements.json?v=051772e5').then((r) => r.json()),
-    fetch('data/grades.json?v=051772e5').then((r) => r.json()),
-    fetch('data/prereqs.json?v=051772e5').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+    fetch('data/requirements.json?v=feccbcf5').then((r) => r.json()),
+    fetch('data/grades.json?v=feccbcf5').then((r) => r.json()),
+    fetch('data/prereqs.json?v=feccbcf5').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
   ]);
   state.prereqs = prereqs;
   state.reqs = reqs;
   state.grades = grades.grades;
   state.titles = grades.titles;
   buildFindIndex();
+  initAvoid();
   let findTimer;
   $('findQ').addEventListener('input', () => { clearTimeout(findTimer); findUi.all = false; findTimer = setTimeout(drawFind, 120); });
   $('usualLbl').textContent = `in ${SEASON_NAME[nextSeason()]}`;
