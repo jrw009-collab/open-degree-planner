@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { enhanceAll, enhanceSelect } from './dropdown.js?v=e36462af';
-import * as sched from './schedule.js?v=e36462af';
+import { enhanceAll, enhanceSelect } from './dropdown.js?v=01f12c62';
+import * as sched from './schedule.js?v=01f12c62';
 
 // "Plan next quarter" (pasting TSS listings, weekly grid, confirmed-offered badges) is switched off for now
 // at jackson's request (2026-12-18). Set to true and un-hide #sched in index.html to bring it back.
@@ -374,7 +374,8 @@ function evaluate(major, minor, college, t, pool) {
         const got = pick({ count: req.count, minUpper: req.minUpper }, hits, apR);
         return { region, got, apR, upper: got.filter((c) => isUpper(c.code)).length, lower: got.filter((c) => !isUpper(c.code)).length };
       });
-      const best = scored.find((r) => r.region.name === ui.region) || scored.reduce((a, b) => (b.got.length + b.apR > a.got.length + a.apR ? b : a));
+      const want = (req.id === 'region' && $('region').value) || ui.region;
+      const best = scored.find((r) => r.region.name === want) || scored.reduce((a, b) => (b.got.length + b.apR > a.got.length + a.apR ? b : a));
       regionPicks[req.id] = best.region;
       best.got.forEach((c) => { geUsed.add(c); c.usedFor.push(`${req.name}: ${best.region.name}`); });
       const r = result(req, best.got, best.apR);
@@ -768,9 +769,10 @@ function renderReq(res, pool, container, major) {
     : `<span class="pill need">${res.isUnits ? res.need + ' units to go' : res.need + ' to go'}</span>`;
   const frac = res.info ? null : Math.min(1, res.count ? (res.marked ? 1 : res.have / res.count) : 0);
   const gotNames = [...res.got.map((c) => c.code), ...res.ap];
-  const sub = res.info ? 'Browse classes and professors' : res.marked ? 'Marked done by you'
+  let sub = res.info ? 'Browse classes and professors' : res.marked ? 'Marked done by you'
     : gotNames.length ? `Counted: ${gotNames.slice(0, 4).join(', ')}${gotNames.length > 4 ? ` +${gotNames.length - 4} more` : ''}`
       : done ? 'Satisfied' : 'Nothing counted yet';
+  if (req.type === 'region' && res.chosen && !res.marked) sub = `${res.chosen.region.name}${req.id === 'region' && !$('region').value ? ' (closest so far)' : ''}. ${sub}`;
   const tone = res.info ? 'info' : done ? 'done' : res.have > 0 ? 'part' : 'none';
   el.classList.add(`r-${tone}`);
   el.innerHTML = `<summary><span class="r-main"><span class="title">${esc(req.name)}</span><span class="r-sub">${esc(sub)}</span>${frac == null ? '' : `<span class="meter r-meter"><i style="width:${Math.max(frac ? 3 : 0, frac * 100)}%"></i></span>`}</span><span class="progress">${progress}</span>${pill}</summary><div class="body"></div>`;
@@ -808,14 +810,14 @@ function renderReq(res, pool, container, major) {
         const wrap = document.createElement('label');
         wrap.className = 'region-pick';
         wrap.innerHTML = `Plan this with <select>${res.regions.map((r) => `<option value="${esc(r.region.name)}" ${r === res.chosen ? 'selected' : ''}>${esc(label(r))}</option>`).join('')}</select>`;
-        wrap.querySelector('select').onchange = (e) => { ui.region = e.target.value; render(); };
+        wrap.querySelector('select').onchange = (e) => { ui.region = e.target.value; syncRegionPick(req, ui.region); render(); };
         body.appendChild(wrap);
         enhanceSelect(wrap.querySelector('select'));
       } else {
         const tabs = document.createElement('div');
         tabs.className = 'tabs';
         tabs.innerHTML = res.regions.map((r) => `<button class="${r === res.chosen ? 'on' : ''}" data-r="${esc(r.region.name)}">${esc(label(r))}</button>`).join('');
-        tabs.onclick = (e) => { if (e.target.dataset.r) { ui.region = e.target.dataset.r; render(); } };
+        tabs.onclick = (e) => { if (e.target.dataset.r) { ui.region = e.target.dataset.r; syncRegionPick(req, ui.region); render(); } };
         body.appendChild(tabs);
       }
       const upNeed = Math.max(0, req.minUpper - res.chosen.upper);
@@ -827,6 +829,7 @@ function renderReq(res, pool, container, major) {
         ? `You need ${res.need} more in this ${where}, and ${res.need === 1 ? 'it has' : 'they have'} to be upper-division (numbered 100 or higher).`
         : upNeed > 0 ? `You need ${res.need} more in this ${where}; at least ${upNeed} must be upper-division.`
           : `You need ${res.need} more in this ${where}.`;
+      if (req.id === 'region' && !$('region').value) p.textContent += ` Showing ${res.chosen.region.name} because you're closest to it; pick your region in step 1 (or a tab above) to lock it in.`;
       body.appendChild(p);
     }
     const all = candidates(res, pool, major);
@@ -1048,6 +1051,7 @@ function clearMyData() {
   state.transcript = null;
   state.have = null;
   state.ui = {};
+  $('region').value = '';
   $('paste').value = '';
   $('extra').value = '';
   $('pasteStatus').textContent = 'Cleared. Nothing from you is stored in this browser now.';
@@ -1067,6 +1071,7 @@ function shareURL() {
   if ($('major').value) p.set('major', $('major').value);
   if ($('minor').value) p.set('minor', $('minor').value);
   if ($('college').value) p.set('college', $('college').value);
+  if (!$('regionField').hidden && $('region').value) p.set('region', $('region').value);
   const extra = $('extra').value.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).join(', ');
   if (extra) p.set('classes', extra);
   return `${location.origin}${location.pathname}#${p.toString()}`;
@@ -1089,6 +1094,7 @@ function applyShareHash() {
     const v = p.get(id);
     if (v != null && [...$(id).options].some((o) => o.value === v)) { $(id).value = v; used = true; }
   }
+  if (used) fillRegionPicker(p.get('region') || '');
   if (p.has('classes')) { $('extra').value = p.get('classes').slice(0, 400); used = true; }
   history.replaceState(null, '', location.pathname + location.search); // so a reload doesn't undo later changes
   if (used) saveChoices();
@@ -1096,7 +1102,28 @@ function applyShareHash() {
 }
 
 function saveChoices() {
-  localStorage.setItem('planner.choices', JSON.stringify({ major: $('major').value, minor: $('minor').value, college: $('college').value }));
+  localStorage.setItem('planner.choices', JSON.stringify({ major: $('major').value, minor: $('minor').value, college: $('college').value, region: $('region').value }));
+}
+
+// ERC's Regional Specialization: a step-1 picker that shows only for a college with a "region" requirement
+function regionReq() {
+  const college = state.reqs && state.reqs.colleges.find((c) => c.id === $('college').value);
+  return college ? college.requirements.find((r) => r.id === 'region') : null;
+}
+function fillRegionPicker(want) {
+  const req = regionReq();
+  const sel = $('region');
+  $('regionField').hidden = !req;
+  if (!req) return;
+  const keep = want ?? (sel.value || JSON.parse(localStorage.getItem('planner.choices') || '{}').region || '');
+  sel.innerHTML = '<option value="">Not sure yet (show my closest)</option>' + req.regions.map((r) => `<option value="${esc(r.name)}">${esc(r.name)}</option>`).join('');
+  sel.value = req.regions.some((r) => r.name === keep) ? keep : '';
+  enhanceSelect(sel);
+}
+function syncRegionPick(req, name) {
+  if (req.id !== 'region') return;
+  $('region').value = name;
+  saveChoices();
 }
 
 // ------------------------------------------------------------ class search (every class in the data)
@@ -1265,9 +1292,9 @@ function initAvoid() {
 
 async function init() {
   const [reqs, grades, prereqs] = await Promise.all([
-    fetch('data/requirements.json?v=e36462af').then((r) => r.json()),
-    fetch('data/grades.json?v=e36462af').then((r) => r.json()),
-    fetch('data/prereqs.json?v=e36462af').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+    fetch('data/requirements.json?v=01f12c62').then((r) => r.json()),
+    fetch('data/grades.json?v=01f12c62').then((r) => r.json()),
+    fetch('data/prereqs.json?v=01f12c62').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
   ]);
   state.prereqs = prereqs;
   state.reqs = reqs;
@@ -1292,6 +1319,7 @@ async function init() {
   $('college').innerHTML = '<option value="">Pick your college</option>' + reqs.colleges.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   const saved = JSON.parse(localStorage.getItem('planner.choices') || '{}');
   for (const id of ['major', 'minor', 'college']) if (saved[id] != null && [...$(id).options].some((o) => o.value === saved[id])) $(id).value = saved[id];
+  fillRegionPicker();
   enhanceAll();
 
   const drop = $('drop');
@@ -1310,7 +1338,8 @@ async function init() {
     if (!$('results').hidden) $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $('shareBtn').onclick = copyShareLink;
-  for (const id of ['major', 'minor', 'college']) $(id).onchange = () => { saveChoices(); render(); };
+  for (const id of ['major', 'minor', 'college']) $(id).onchange = () => { if (id === 'college') fillRegionPicker(); saveChoices(); render(); };
+  $('region').onchange = () => { if (state.ui.region) delete state.ui.region.region; saveChoices(); render(); };
   for (const id of ['since', 'minN', 'onlyOffered', 'onlyUsual']) $(id).onchange = render;
   const syncOffer = () => {
     $('onlyOfferedWrap').hidden = !hasOfferings();
